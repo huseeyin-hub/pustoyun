@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PUSH & PUŞT - Pixel Oyun</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #111;
+            color: #fff;
+            font-family: 'Press Start 2P', monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+
+        #ui-top {
+            display: flex;
+            justify-content: space-between;
+            width: 800px;
+            max-width: 95vw;
+            margin-bottom: 10px;
+            font-size: 12px;
+        }
+
+        canvas {
+            border: 4px solid #fff;
+            image-rendering: pixelated;
+            background-color: #222;
+            max-width: 95vw;
+            height: auto;
+            box-shadow: 0 0 20px rgba(0,0,0,0.8);
+        }
+
+        #controls {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: center;
+            gap: 20px;
+            margin-top: 15px;
+            width: 800px;
+            max-width: 95vw;
+            background: #222;
+            padding: 15px;
+            border: 3px solid #555;
+            box-sizing: border-box;
+        }
+
+        .slider-group {
+            display: flex;
+            flex-direction: column;
+            font-size: 10px;
+            gap: 8px;
+            color: #ddd;
+        }
+
+        input[type=range] {
+            cursor: pointer;
+            accent-color: #ff4757;
+        }
+
+        button {
+            font-family: 'Press Start 2P', monospace;
+            cursor: pointer;
+            border: 3px solid #fff;
+            padding: 12px 20px;
+            font-size: 14px;
+            transition: transform 0.1s;
+        }
+
+        button:active {
+            transform: scale(0.95);
+        }
+
+        #push-btn {
+            background-color: #ff4757;
+            color: #fff;
+        }
+
+        #push-btn:hover {
+            background-color: #ff6b81;
+        }
+
+        #part-btn {
+            background-color: #2ed573;
+            color: #111;
+            font-size: 10px;
+            padding: 10px 14px;
+        }
+
+        #part-btn:hover {
+            background-color: #7bed9f;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui-top">
+        <span id="part-title">PART 1: YANARDAĞ</span>
+        <span id="score-text">PUŞT ÖLÜM: 0</span>
+    </div>
+
+    <canvas id="gameCanvas" width="800" height="400"></canvas>
+
+    <div id="controls">
+        <div class="slider-group">
+            <label for="p1Height">1. Karakter Boyu (İten)</label>
+            <input type="range" id="p1Height" min="40" max="110" value="55">
+        </div>
+
+        <button id="push-btn">PUSH</button>
+
+        <div class="slider-group">
+            <label for="p2Height">2. Karakter Boyu (Puşt)</label>
+            <input type="range" id="p2Height" min="40" max="110" value="80">
+        </div>
+
+        <button id="part-btn">PART DEĞİŞTİR</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const partTitle = document.getElementById('part-title');
+        const scoreText = document.getElementById('score-text');
+        const p1Slider = document.getElementById('p1Height');
+        const p2Slider = document.getElementById('p2Height');
+        const pushBtn = document.getElementById('push-btn');
+        const partBtn = document.getElementById('part-btn');
+
+        let currentPart = 1; // 1: Yanardağ, 2: Trafik
+        let deathCount = 0;
+        let showPustText = 0; // Ekranda "PUŞT" yazısının kalma süresi
+
+        // Karakter 1 (İten)
+        let p1 = {
+            x: 180,
+            y: 300,
+            h: parseInt(p1Slider.value),
+            pushing: false,
+            pushTimer: 0
+        };
+
+        // Karakter 2 (İtilen - Kıvırcık saç, gözlüklü - Puşt)
+        let p2 = {
+            x: 240,
+            y: 300,
+            h: parseInt(p2Slider.value),
+            vx: 0,
+            vy: 0,
+            dead: false,
+            rotation: 0
+        };
+
+        // Trafik arabaları (Part 2 için)
+        let cars = [
+            { x: 900, y: 270, w: 70, h: 35, speed: 6, color: '#eccc68' },
+            { x: 1300, y: 270, w: 80, h: 35, speed: 8, color: '#70a1ff' }
+        ];
+
+        // Lav parçacıkları (Part 1 için)
+        let particles = [];
+
+        p1Slider.addEventListener('input', () => {
+            p1.h = parseInt(p1Slider.value);
+        });
+
+        p2Slider.addEventListener('input', () => {
+            p2.h = parseInt(p2Slider.value);
+        });
+
+        partBtn.addEventListener('click', () => {
+            currentPart = currentPart === 1 ? 2 : 1;
+            partTitle.textContent = currentPart === 1 ? "PART 1: YANARDAĞ" : "PART 2: TRAFİK";
+            resetP2();
+        });
+
+        function triggerPush() {
+            if (p2.dead) return;
+            p1.pushing = true;
+            p1.pushTimer = 15;
+
+            // Boy farkına göre itme gücü hesabı
+            let force = 10 + (p1.h - p2.h) * 0.08;
+            if (force < 8) force = 8;
+
+            p2.vx = force;
+            p2.vy = -5;
+        }
+
+        pushBtn.addEventListener('click', triggerPush);
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                triggerPush();
+            }
+        });
+
+        function killP2() {
+            if (p2.dead) return;
+            p2.dead = true;
+            deathCount++;
+            scoreText.textContent = `PUŞT ÖLÜM: ${deathCount}`;
+            showPustText = 90; // 1.5 saniye ekranda kalır
+
+            // Efekt parçacıkları
+            for (let i = 0; i < 20; i++) {
+                particles.push({
+                    x: p2.x,
+                    y: p2.y - p2.h / 2,
+                    vx: (Math.random() - 0.5) * 10,
+                    vy: (Math.random() - 1) * 8,
+                    life: 40,
+                    color: currentPart === 1 ? '#ff4757' : '#ffa502'
+                });
+            }
+
+            setTimeout(resetP2, 1600);
+        }
+
+        function resetP2() {
+            p2.x = 240;
+            p2.y = 300;
+            p2.vx = 0;
+            p2.vy = 0;
+            p2.dead = false;
+            p2.rotation = 0;
+        }
+
+        function drawBackground() {
+            if (currentPart === 1) {
+                // YANARDAĞ PARTI
+                ctx.fillStyle = '#2f1414';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                // Yanardağ silueti
+                ctx.fillStyle = '#1e0b0b';
+                ctx.beginPath();
+                ctx.moveTo(450, 300);
+                ctx.lineTo(580, 100);
+                ctx.lineTo(660, 100);
+                ctx.lineTo(800, 300);
+                ctx.closePath();
+                ctx.fill();
+
+                // Krater lavı
+                ctx.fillStyle = '#ff4757';
+                ctx.fillRect(580, 95, 80, 15);
+                ctx.fillStyle = '#ffa502';
+                ctx.fillRect(595, 90, 50, 10);
+
+                // Zemin (sol taraf güvenli, sağ taraf lav çukuru)
+                ctx.fillStyle = '#3d2c2e';
+                ctx.fillRect(0, 300, 480, 100);
+
+                // Lav Çukuru
+                ctx.fillStyle = '#ff3838';
+                ctx.fillRect(480, 320, 320, 80);
+                ctx.fillStyle = '#ff9f1a';
+                for (let i = 480; i < 800; i += 40) {
+                    let wave = Math.sin(Date.now() * 0.005 + i) * 5;
+                    ctx.fillRect(i, 318 + wave, 25, 10);
+                }
+            } else {
+                // TRAFİK PARTI
+                ctx.fillStyle = '#4b6584';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                // Binalar (Arka plan piksel)
+                ctx.fillStyle = '#2c3a47';
+                ctx.fillRect(50, 100, 90, 200);
+                ctx.fillRect(180, 140, 110, 160);
+                ctx.fillRect(350, 80, 100, 220);
+                ctx.fillRect(550, 120, 130, 180);
+
+                // Kaldırım (Karakterlerin durduğu yer)
+                ctx.fillStyle = '#a5b1c2';
+                ctx.fillRect(0, 300, 450, 100);
+
+                // Asfalt Yol
+                ctx.fillStyle = '#1e272e';
+                ctx.fillRect(450, 300, 350, 100);
+
+                // Şerit çizgileri
+                ctx.fillStyle = '#f1f2f6';
+                for (let i = 460; i < 800; i += 60) {
+                    ctx.fillRect(i, 345, 30, 6);
+                }
+            }
+        }
+
+        function drawPixelChar(x, y, h, isP1, pushing) {
+            ctx.save();
+            ctx.translate(x, y);
+            if (!isP1 && p2.dead) {
+                ctx.rotate(p2.rotation);
+            }
+
+            const w = 24;
+            const headSize = 20;
+            const legH = Math.max(10, h * 0.35);
+            const bodyH = Math.max(15, h - legH - headSize);
+
+            // Bacaklar
+            ctx.fillStyle = isP1 ? '#1e3799' : '#2f3542';
+            ctx.fillRect(-10, -legH, 8, legH);
+            ctx.fillRect(2, -legH, 8, legH);
+
+            // Gövde
+            ctx.fillStyle = isP1 ? '#ff4757' : '#2ed573';
+            ctx.fillRect(-12, -legH - bodyH, w, bodyH);
+
+            // Kol (İtme animasyonu)
+            ctx.fillStyle = '#f1c40f';
+            if (isP1 && pushing) {
+                ctx.fillRect(10, -legH - bodyH + 4, 24, 8);
+            } else {
+                ctx.fillRect(isP1 ? 10 : -18, -legH - bodyH + 6, 8, 14);
+            }
+
+            // Kafa
+            const headY = -legH - bodyH - headSize;
+            ctx.fillStyle = '#f8c291';
+            ctx.fillRect(-10, headY, headSize, headSize);
+
+            if (isP1) {
+                // Karakter 1 saç (düz kısa)
+                ctx.fillStyle = '#2c2c54';
+                ctx.fillRect(-10, headY - 4, 20, 6);
+                // Göz
+                ctx.fillStyle = '#000';
+                ctx.fillRect(4, headY + 6, 4, 4);
+            } else {
+                // Karakter 2: Kıvırcık saç
+                ctx.fillStyle = '#3d3d3d';
+                ctx.fillRect(-14, headY - 8, 28, 10);
+                ctx.fillRect(-16, headY - 2, 8, 10);
+                ctx.fillRect(8, headY - 2, 8, 10);
+                ctx.fillRect(-10, headY - 12, 8, 6);
+                ctx.fillRect(2, headY - 12, 8, 6);
+
+                // Gözlük
+                ctx.fillStyle = '#000';
+                ctx.fillRect(-8, headY + 5, 16, 2); // Çerçeve
+                ctx.fillStyle = '#70a1ff';
+                ctx.fillRect(-7, headY + 6, 6, 5); // Sol cam
+                ctx.fillRect(1, headY + 6, 6, 5);  // Sağ cam
+                ctx.strokeStyle = '#000';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(-7, headY + 6, 6, 5);
+                ctx.strokeRect(1, headY + 6, 6, 5);
+            }
+
+            ctx.restore();
+        }
+
+        function update() {
+            if (p1.pushTimer > 0) {
+                p1.pushTimer--;
+                if (p1.pushTimer === 0) p1.pushing = false;
+            }
+
+            // P2 fizik
+            if (!p2.dead) {
+                p2.x += p2.vx;
+                p2.y += p2.vy;
+
+                // Sürtünme ve yer çekimi
+                if (p2.x < 460) {
+                    p2.vx *= 0.92;
+                    if (p2.y < 300) {
+                        p2.vy += 0.6;
+                    } else {
+                        p2.y = 300;
+                        p2.vy = 0;
+                    }
+                } else {
+                    // Tehlikeli bölgeye (Lav / Yol) girdi
+                    if (currentPart === 1) {
+                        p2.vy += 0.8;
+                        p2.y += p2.vy;
+                        if (p2.y > 325) {
+                            killP2();
+                        }
+                    } else {
+                        // Part 2 Trafik: Yolda araba çarpmasını bekle
+                        p2.vx *= 0.94;
+                        if (p2.y < 300) {
+                            p2.vy += 0.6;
+                        } else {
+                            p2.y = 300;
+                            p2.vy = 0;
+                        }
+                    }
+                }
+            } else {
+                p2.rotation += 0.15;
+            }
+
+            // Trafik arabaları hareketi
+            if (currentPart === 2) {
+                for (let car of cars) {
+                    car.x -= car.speed;
+                    if (car.x < 430) {
+                        car.x = 850 + Math.random() * 200;
+                    }
+                    // Çarpışma kontrolü
+                    if (!p2.dead && p2.x > 450 && Math.abs(p2.x - (car.x + car.w / 2)) < 45) {
+                        killP2();
+                    }
+                }
+            }
+
+            // Parçacıklar
+            for (let i = particles.length - 1; i >= 0; i--) {
+                let p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life--;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+
+            if (showPustText > 0) showPustText--;
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawBackground();
+
+            // Arabaları çiz (Part 2)
+            if (currentPart === 2) {
+                for (let car of cars) {
+                    ctx.fillStyle = car.color;
+                    ctx.fillRect(car.x, car.y, car.w, car.h);
+                    ctx.fillStyle = '#dfe4ea';
+                    ctx.fillRect(car.x + 10, car.y - 12, car.w - 25, 14);
+                    // Tekerlekler
+                    ctx.fillStyle = '#000';
+                    ctx.fillRect(car.x + 10, car.y + car.h - 5, 14, 10);
+                    ctx.fillRect(car.x + car.w - 24, car.y + car.h - 5, 14, 10);
+                }
+            }
+
+            drawPixelChar(p1.x, p1.y, p1.h, true, p1.pushing);
+            drawPixelChar(p2.x, p2.y, p2.h, false, false);
+
+            // Parçacıklar
+            for (let p of particles) {
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, 6, 6);
+            }
+
+            // Ölünce çıkan "PUŞT" yazısı
+            if (showPustText > 0) {
+                ctx.fillStyle = '#ff4757';
+                ctx.font = '48px "Press Start 2P", monospace';
+                ctx.textAlign = 'center';
+                ctx.fillText('PUŞT!', canvas.width / 2, 160);
+            }
+        }
+
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        gameLoop();
+    </script>
+</body>
+</html>
